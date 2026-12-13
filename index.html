@@ -535,6 +535,7 @@ function playRevealChime() {
    3. STATE & ASSET LOADER
    ========================================================= */
 let tornSet = new Set();
+let pendingScanQueue = []; // Queues simultaneous scans so no participant is ever skipped!
 let isAnimating = false;
 let factAutoCloseTimer = null;
 let autoResetCycleTimer = null;
@@ -650,17 +651,24 @@ function buildGrid() {
 
 function updateHUD() {
   const left = 8 - tornSet.size;
+  const qNote = pendingScanQueue.length > 0 ? ` (+${pendingScanQueue.length} queued)` : '';
   document.getElementById('remainTxt').textContent = left > 0
-    ? `${left} / 8 cards left · Scan QR to tear a card`
+    ? `${left} / 8 cards left · Scan QR to tear a card${qNote}`
     : '8 / 8 revealed! Scan QR anytime';
   document.getElementById('tvScreen').classList.toggle('all-revealed', left === 0);
 }
 
 /* =========================================================
-   5. TEAR RANDOM CARD & FLIP BACK (Exact Page from funfacts.pdf)
+   5. TEAR RANDOM CARD & FLIP BACK (With Queue Support)
    ========================================================= */
 function triggerTearCard(specificIdx = null) {
-  if (isAnimating) return;
+  if (isAnimating) {
+    if (tornSet.size + pendingScanQueue.length < 8) {
+      pendingScanQueue.push(specificIdx);
+      updateHUD();
+    }
+    return;
+  }
 
   const remaining = [0, 1, 2, 3, 4, 5, 6, 7].filter(i => !tornSet.has(i));
   if (remaining.length === 0) {
@@ -719,12 +727,22 @@ function closeFactModal() {
   isAnimating = false;
 
   if (tornSet.size === 8) {
+    pendingScanQueue = [];
+    updateHUD();
     playRevealChime();
     spawnCupConfetti();
     if (autoResetCycleTimer) clearTimeout(autoResetCycleTimer);
     autoResetCycleTimer = setTimeout(() => {
       resetPoster();
     }, FINAL_REVEAL_HOLD_MS);
+    return;
+  }
+
+  // Automatically process next queued scan if multiple people scanned close together
+  if (pendingScanQueue.length > 0) {
+    const nextIdx = pendingScanQueue.shift();
+    updateHUD();
+    setTimeout(() => triggerTearCard(nextIdx), 220);
   }
 }
 
@@ -758,14 +776,15 @@ function resetPoster() {
   }
   document.getElementById('factOverlay').classList.remove('active');
   tornSet.clear();
+  pendingScanQueue = [];
   isAnimating = false;
   buildGrid();
 }
 
 /* =========================================================
-   6. REAL-TIME PHONE QR SCAN SYNC (Firebase + BroadcastChannel)
+   6. REAL-TIME PHONE QR SCAN SYNC & KIOSK KEEP-AWAKE
    ========================================================= */
-let lastProcessedScanId = null;
+const processedScanIds = new Set();
 
 async function sendRemoteScanSignal() {
   const payload = { ts: Date.now(), nonce: Math.random().toString(36).slice(2) };
@@ -785,22 +804,37 @@ function startRemoteScanListener() {
   const bootTime = Date.now();
   setInterval(async () => {
     try {
-      const res = await fetch(`${FIREBASE_SCAN_ENDPOINT}?orderBy="$key"&limitToLast=1`);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(`${FIREBASE_SCAN_ENDPOINT}?orderBy="$key"&limitToLast=5`, {
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
       const data = await res.json();
       if (!data) return;
-      const latestKey = Object.keys(data)[0];
-      const latestItem = data[latestKey];
-      if (
-        latestKey &&
-        latestKey !== lastProcessedScanId &&
-        latestItem &&
-        latestItem.ts > bootTime - 3000
-      ) {
-        lastProcessedScanId = latestKey;
-        triggerTearCard();
-      }
+
+      Object.keys(data).forEach(key => {
+        const item = data[key];
+        if (!processedScanIds.has(key) && item && item.ts > bootTime - 3000) {
+          processedScanIds.add(key);
+          triggerTearCard();
+        }
+      });
     } catch (e) {}
   }, 1200);
+}
+
+async function keepScreenAwake() {
+  try {
+    if ('wakeLock' in navigator) {
+      await navigator.wakeLock.request('screen');
+      document.addEventListener('visibilitychange', async () => {
+        if (document.visibilityState === 'visible') {
+          try { await navigator.wakeLock.request('screen'); } catch (e) {}
+        }
+      });
+    }
+  } catch (e) {}
 }
 
 /* =========================================================
@@ -824,6 +858,7 @@ async function bootPoster() {
   // Kiosk / TV Screen Mode
   buildGrid();
   renderLiveQrCode();
+  keepScreenAwake();
   await initAssets();
   startRemoteScanListener();
 
