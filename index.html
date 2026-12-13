@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>One Cup – Interactive Digital Tear-Off Poster</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+  :root {
+    --or: #FF6B00;
+    --or-deep: #E85600;
+    --bu: #FFD43B;
+    --k: #1E1C1A;
+    --cr: #F6F2E9;
+    --gr: #63B34C;
+    --bl: #3B82F6;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #121110;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    color: var(--k);
+  }
+
+  /* Main 16:9 TV / Kiosk Stage */
+  .stage-wrap {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .tv-screen {
+    position: relative;
+    width: min(100vw, calc(100vh * (16 / 9)));
+    aspect-ratio: 16 / 9;
+    background: var(--or);
+    border-radius: 0;
+    overflow: hidden;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+  }
+
+  /* =========================================================
+     LAYER 0: FINAL REVEAL SCENE (Exact Logo intro.jpg)
+     ========================================================= */
+  .reveal-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--or);
+    overflow: hidden;
+  }
+
+  .reveal-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.9s cubic-bezier(0.22, 1.2, 0.36, 1);
+  }
+
+  .tv-screen.all-revealed .reveal-img {
+    transform: scale(1.03);
+  }
+
+  .reveal-banner {
+    position: absolute;
+    top: 22px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-140%);
+    background: var(--cr);
+    color: var(--k);
+    border: 3px solid var(--k);
+    box-shadow: 0 6px 0 var(--k);
+    padding: 10px 24px;
+    border-radius: 999px;
+    font-family: 'Archivo Black', sans-serif;
+    font-size: clamp(14px, 1.5vw, 22px);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    z-index: 4;
+    transition: transform 0.6s cubic-bezier(0.22, 1.25, 0.36, 1);
+    white-space: nowrap;
+  }
+
+  .tv-screen.all-revealed .reveal-banner {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* =========================================================
+     LAYER 1: 8-TILE POLAROID TEASER GRID (Cropped from 7_2.jpg)
+     ========================================================= */
+  .grid-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    padding: 0 3.2%;
+    gap: 0;
+    pointer-events: none;
+  }
+
+  .tile-slot {
+    position: relative;
+    perspective: 1200px;
+    pointer-events: auto;
+  }
+
+  .polaroid {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    transform-origin: top left;
+    transition: transform 0.22s ease, filter 0.22s ease;
+    overflow: hidden;
+  }
+
+  .polaroid:hover {
+    transform: scale(0.985) rotate(-0.5deg);
+    filter: brightness(1.03) drop-shadow(0 12px 24px rgba(0, 0, 0, 0.35));
+    z-index: 3;
+  }
+
+  /* Exact 4x2 slice from uploaded 7_2.jpg */
+  .front-slice {
+    position: absolute;
+    inset: 0;
+    background-repeat: no-repeat;
+    background-size: 428% 200%;
+  }
+
+  .tile-badge {
+    position: absolute;
+    bottom: 8px;
+    right: 12px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #8C857B;
+    background: rgba(246, 242, 233, 0.85);
+    padding: 1px 6px;
+    border-radius: 4px;
+  }
+
+  /* Tear-Off Animation when scanned */
+  .tile-slot.tearing .polaroid {
+    animation: tearAway 0.85s cubic-bezier(0.32, 0, 0.67, 0.15) forwards;
+    pointer-events: none;
+  }
+
+  .tile-slot.torn {
+    pointer-events: none;
+    visibility: hidden;
+  }
+
+  @keyframes tearAway {
+    0% {
+      transform: rotate(0deg) translateY(0) scale(1);
+      opacity: 1;
+    }
+    25% {
+      transform: rotate(5deg) translateY(14px) scale(1.03);
+      opacity: 1;
+    }
+    100% {
+      transform: rotate(24deg) translate(90px, 520px) scale(0.82);
+      opacity: 0;
+    }
+  }
+
+  /* =========================================================
+     LAYER 2: CLICKABLE HOTSPOT OVER YOUR "SCAN ME" QR IN 7_2.jpg
+     ========================================================= */
+  .qr-hotspot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 5;
+    width: 14.5%;
+    height: 36%;
+    border-radius: 20px;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+  }
+
+  .qr-hotspot:hover {
+    box-shadow: 0 0 0 4px rgba(255, 212, 59, 0.75);
+  }
+
+  /* Floating Mini QR badge shown only after all 8 cards are torn */
+  .qr-dock {
+    position: absolute;
+    right: 22px;
+    bottom: 22px;
+    z-index: 5;
+    width: clamp(120px, 11vw, 165px);
+    aspect-ratio: 160 / 225;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
+    border: 3px solid var(--k);
+    background-repeat: no-repeat;
+    background-size: 690% 278%;
+    background-position: 50% 50%;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.8);
+    transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1.25, 0.36, 1);
+    cursor: pointer;
+  }
+
+  .tv-screen.all-revealed .qr-dock {
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+  }
+
+  /* =========================================================
+     LAYER 3: FLIPPED FACT CARD (Exact Slice from tấm trc_2.jpg)
+     ========================================================= */
+  .fact-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    background: rgba(18, 17, 16, 0.68);
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+    padding: 16px;
+  }
+
+  .fact-overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .fact-card {
+    width: min(370px, 84vw);
+    background: #F4EFE6;
+    border-radius: 18px;
+    border: 4px solid var(--k);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 10px 0 var(--k);
+    padding: 12px;
+    transform: rotateY(-85deg) scale(0.85);
+    transition: transform 0.55s cubic-bezier(0.2, 1.25, 0.35, 1);
+  }
+
+  .fact-overlay.active .fact-card {
+    transform: rotateY(0deg) scale(1);
+  }
+
+  /* Exact rendered PDF page from funfacts.pdf */
+  .fact-sheet-crop {
+    width: 100%;
+    aspect-ratio: 390 / 535;
+    border-radius: 10px;
+    border: 2.5px solid var(--k);
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center;
+    background-color: #F4EFE6;
+  }
+
+  /* Setup Prompt Banner if local files aren't in same folder yet */
+  .asset-setup {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    background: rgba(18, 17, 16, 0.86);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .asset-setup.on {
+    display: flex;
+  }
+
+  .setup-box {
+    max-width: 460px;
+    background: var(--cr);
+    border: 4px solid var(--k);
+    box-shadow: 0 12px 0 var(--k);
+    border-radius: 24px;
+    padding: 24px;
+    text-align: center;
+  }
+
+  .setup-box h3 {
+    margin: 0 0 8px;
+    font-family: 'Archivo Black', sans-serif;
+    font-size: 22px;
+  }
+
+  .setup-box p {
+    margin: 0 0 16px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #3A3630;
+  }
+
+  .setup-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--bu);
+    color: var(--k);
+    border: 3px solid var(--k);
+    box-shadow: 0 5px 0 var(--k);
+    border-radius: 999px;
+    padding: 12px 22px;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  /* Minimal Kiosk Status Pill */
+  .hud-status {
+    position: absolute;
+    top: 16px;
+    left: 20px;
+    z-index: 6;
+    background: rgba(30, 28, 26, 0.88);
+    color: var(--cr);
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    backdrop-filter: blur(6px);
+  }
+
+  .hud-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--bu);
+    box-shadow: 0 0 8px var(--bu);
+  }
+
+  /* Mobile Phone Companion View when QR is opened with ?scan=1 */
+  .mobile-companion {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--cr);
+    color: var(--k);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+  }
+
+  .mobile-companion.on {
+    display: flex;
+  }
+
+  .mobile-card-box {
+    width: min(380px, 100%);
+    background: #fff;
+    border: 3.5px solid var(--k);
+    box-shadow: 0 10px 0 var(--k);
+    border-radius: 26px;
+    padding: 22px 20px;
+  }
+
+  /* Falling Cup Confetti on Final Reveal */
+  .confetti-cup {
+    position: absolute;
+    top: -60px;
+    width: 36px;
+    height: 48px;
+    z-index: 7;
+    pointer-events: none;
+    animation: fallSpin 3s linear forwards;
+  }
+
+  @keyframes fallSpin {
+    to {
+      transform: translateY(105vh) rotate(540deg);
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage-wrap">
+  <div class="tv-screen" id="tvScreen">
+    <!-- Live Status Pill -->
+    <div class="hud-status">
+      <span class="hud-dot"></span>
+      <span id="remainTxt">8 / 8 cards left · Scan QR to tear a card</span>
+    </div>
+
+    <!-- Reveal Banner (Appears when 8/8 cards are torn) -->
+    <div class="reveal-banner">One Cup Has Landed at VGU Canteen!</div>
+
+    <!-- =========================================================
+         LAYER 0: FINAL REVEAL ARTWORK (Logo intro.jpg)
+         ========================================================= -->
+    <div class="reveal-layer">
+      <img class="reveal-img" id="revealImg" src="Logo intro.jpg" alt="One Cup 3D Reveal Artwork">
+    </div>
+
+    <!-- =========================================================
+         LAYER 1: 8-TILE POLAROID COVER (Cropped from QR.jpg)
+         ========================================================= -->
+    <div class="grid-layer" id="gridLayer"></div>
+
+    <!-- Clickable Hotspot right over your SCAN ME QR code in QR.jpg -->
+    <button class="qr-hotspot" id="qrHotspot" title="Scan QR Code" aria-label="Scan QR Code"></button>
+
+    <!-- Docked SCAN ME QR badge shown after all 8 cards are torn -->
+    <div class="qr-dock" id="qrDock" title="Scan QR Code"></div>
+
+    <!-- =========================================================
+         LAYER 3: FLIPPED FACT CARD SPOTLIGHT (Rendered from funfacts.pdf)
+         ========================================================= -->
+    <div class="fact-overlay" id="factOverlay">
+      <div class="fact-card" id="factCard"></div>
+    </div>
+
+    <!-- One-Click File Picker Overlay (only shown if local files are blocked by browser sandbox) -->
+    <div class="asset-setup" id="assetSetup">
+      <div class="setup-box">
+        <h3>Load Your 3 Original Files</h3>
+        <p>Select <b>Logo intro.jpg</b>, <b>QR.jpg</b>, and <b>funfacts.pdf</b> at once. Once loaded, all demo buttons disappear for pure QR-scan interaction.</p>
+        <label class="setup-btn">
+          📁 Select Logo intro.jpg, QR.jpg &amp; funfacts.pdf
+          <input type="file" id="multiFileInput" accept="image/*,.pdf,application/pdf" multiple hidden>
+        </label>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Mobile Phone View when someone scans the QR (?scan=1) -->
+<div class="mobile-companion" id="mobileCompanion">
+  <div class="mobile-card-box">
+    <div style="font-size:12px;font-weight:800;color:#FF6B00;letter-spacing:0.6px;text-transform:uppercase">ONE CUP · VGU CANTEEN</div>
+    <h2 style="font-family:'Archivo Black',sans-serif;font-size:26px;margin:6px 0 8px;line-height:1.1">Card Torn on Screen!</h2>
+    <p style="font-size:14px;line-height:1.5;margin:0 0 18px;color:#3A3630">Look up at the screen to see which environmental fact you unlocked, and join the Early Bird list below.</p>
+    <a id="surveyRedirectBtn" href="#" style="display:block;width:100%;padding:14px;border-radius:14px;background:#FF6B00;color:#1E1C1A;border:3px solid #1E1C1A;box-shadow:0 5px 0 #1E1C1A;font-weight:800;font-size:15px;text-decoration:none">
+      Continue to One Cup Survey →
+    </a>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   1. CONFIGURATION (Your Exact Files: Logo intro.jpg, QR.jpg, funfacts.pdf)
+   ========================================================= */
+const TARGET_SURVEY_URL = 'https://www.facebook.com/profile.php?id=61597142667658';
+// Paste your Firebase Realtime Database URL here (keep /scans.json at the end)
+const FIREBASE_SCAN_ENDPOINT = 'https://one-cup-poster-default-rtdb.asia-southeast1.firebasedatabase.app/';
+
+const ASSETS = {
+  reveal: 'Logo intro.jpg',
+  front: 'QR.jpg',
+  pdfUrl: 'funfacts.pdf',
+  pdfPages: [] // Stores crisp rendered data URLs for all 8 pages of funfacts.pdf
+};
+
+// Map each of the 8 Polaroid tiles (0..7) to its page index (0..7) in funfacts.pdf
+const TILE_TO_PDF_PAGE = [0, 1, 2, 3, 4, 5, 6, 7];
+
+/* =========================================================
+   2. WEB AUDIO PAPER TEAR & FLIP SOUND SYNTH
+   ========================================================= */
+let audioCtx;
+function playTearSound() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    // Crisp noise burst for paper tearing
+    const dur = 0.28;
+    const bufSize = Math.floor(audioCtx.sampleRate * dur);
+    const buffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.45));
+    }
+
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, audioCtx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(420, audioCtx.currentTime + dur);
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start();
+  } catch (e) {}
+}
+
+function playRevealChime() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      const osc = audioCtx.createOscillator();
+      const gn = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      gn.gain.setValueAtTime(0.08, audioCtx.currentTime + idx * 0.08);
+      gn.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + idx * 0.08 + 0.35);
+      osc.connect(gn);
+      gn.connect(audioCtx.destination);
+      osc.start(audioCtx.currentTime + idx * 0.08);
+      osc.stop(audioCtx.currentTime + idx * 0.08 + 0.36);
+    });
+  } catch (e) {}
+}
+
+/* =========================================================
+   3. STATE & ASSET LOADER (Logo intro.jpg, QR.jpg, funfacts.pdf)
+   ========================================================= */
+let tornSet = new Set();
+let isAnimating = false;
+let factAutoCloseTimer = null;
+const scanChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('onecup_qr_scan') : null;
+
+async function renderPdfPages(source) {
+  if (!window.pdfjsLib) return false;
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  try {
+    const loadingTask = typeof source === 'string'
+      ? pdfjsLib.getDocument(source)
+      : pdfjsLib.getDocument({ data: source });
+    const pdf = await loadingTask.promise;
+    const pages = [];
+    for (let p = 1; p <= Math.min(8, pdf.numPages); p++) {
+      const page = await pdf.getPage(p);
+      const viewport = page.getViewport({ scale: 1.8 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      pages.push(canvas.toDataURL('image/jpeg', 0.92));
+    }
+    if (pages.length > 0) {
+      ASSETS.pdfPages = pages;
+      return true;
+    }
+  } catch (err) {
+    console.warn('PDF load pending user file selection:', err);
+  }
+  return false;
+}
+
+function checkImageLoad(src) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
+    img.src = src;
+  });
+}
+
+function applyArtworkStyles() {
+  document.getElementById('revealImg').src = ASSETS.reveal;
+  document.getElementById('qrDock').style.backgroundImage = `url("${ASSETS.front}")`;
+  document.querySelectorAll('.front-slice').forEach(el => {
+    el.style.backgroundImage = `url("${ASSETS.front}")`;
+  });
+}
+
+async function initAssets() {
+  const [okReveal, okFront, pdfOk] = await Promise.all([
+    checkImageLoad(ASSETS.reveal),
+    checkImageLoad(ASSETS.front),
+    renderPdfPages(ASSETS.pdfUrl)
+  ]);
+
+  applyArtworkStyles();
+
+  // Only show the file picker if browser sandbox blocks reading the local folder
+  if (!okReveal || !okFront || !pdfOk) {
+    document.getElementById('assetSetup').classList.add('on');
+  }
+}
+
+document.getElementById('multiFileInput').addEventListener('change', async e => {
+  const files = Array.from(e.target.files || []);
+  let pdfBuffer = null;
+
+  files.forEach(file => {
+    const name = file.name.toLowerCase();
+    const url = URL.createObjectURL(file);
+    if (name.endsWith('.pdf') || file.type === 'application/pdf') {
+      pdfBuffer = file.arrayBuffer();
+    } else if (name.includes('logo') || name.includes('intro') || name.includes('5')) {
+      ASSETS.reveal = url;
+    } else if (name.includes('qr') || name.includes('7')) {
+      ASSETS.front = url;
+    }
+  });
+
+  if (pdfBuffer) {
+    const buf = await pdfBuffer;
+    await renderPdfPages(buf);
+  }
+
+  applyArtworkStyles();
+  document.getElementById('assetSetup').classList.remove('on');
+});
+
+/* =========================================================
+   4. BUILD 8-TILE POLAROID GRID FROM QR.jpg
+   ========================================================= */
+function buildGrid() {
+  const grid = document.getElementById('gridLayer');
+  grid.innerHTML = '';
+
+  for (let i = 0; i < 8; i++) {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const posX = (col / 3) * 100;
+    const posY = row * 100;
+
+    const slot = document.createElement('div');
+    slot.className = 'tile-slot';
+    slot.dataset.idx = i;
+
+    slot.innerHTML = `
+      <div class="polaroid" title="Scan QR or tap to tear card #${i + 1}">
+        <div class="front-slice" style="background-image:url('${ASSETS.front}');background-position:${posX}% ${posY}%"></div>
+        <span class="tile-badge">#0${i + 1}</span>
+      </div>
+    `;
+
+    slot.addEventListener('click', () => tearCard(i));
+    grid.appendChild(slot);
+  }
+
+  updateHud();
+}
+
+function updateHud() {
+  const left = 8 - tornSet.size;
+  document.getElementById('remainTxt').textContent =
+    left > 0
+      ? `${left} / 8 cards left · Scan QR to tear a card`
+      : 'All 8 cards torn · One Cup revealed!';
+
+  const tv = document.getElementById('tvScreen');
+  const hotspot = document.getElementById('qrHotspot');
+  if (left === 0) {
+    tv.classList.add('all-revealed');
+    hotspot.style.display = 'none';
+  } else {
+    tv.classList.remove('all-revealed');
+    hotspot.style.display = 'block';
+  }
+}
+
+/* =========================================================
+   5. TEAR RANDOM CARD & FLIP TO FUNFACT PAGE
+   ========================================================= */
+function tearCard(forcedIdx = null) {
+  if (isAnimating) return;
+
+  const remaining = [];
+  for (let i = 0; i < 8; i++) {
+    if (!tornSet.has(i)) remaining.push(i);
+  }
+  if (remaining.length === 0) return;
+
+  const idx = (forcedIdx !== null && !tornSet.has(forcedIdx))
+    ? forcedIdx
+    : remaining[Math.floor(Math.random() * remaining.length)];
+
+  isAnimating = true;
+  tornSet.add(idx);
+
+  const slot = document.querySelector(`.tile-slot[data-idx="${idx}"]`);
+  if (slot) {
+    slot.classList.add('tearing');
+  }
+
+  playTearSound();
+
+  setTimeout(() => {
+    if (slot) {
+      slot.classList.remove('tearing');
+      slot.classList.add('torn');
+    }
+    updateHud();
+    showFactCard(idx);
+
+    if (tornSet.size === 8) {
+      setTimeout(() => {
+        playRevealChime();
+        spawnCupConfetti();
+      }, 450);
+    }
+  }, 560);
+}
+
+function showFactCard(idx) {
+  const overlay = document.getElementById('factOverlay');
+  const card = document.getElementById('factCard');
+  const pageIdx = TILE_TO_PDF_PAGE[idx] ?? idx;
+  const pageImg = ASSETS.pdfPages[pageIdx] || '';
+
+  card.innerHTML = `
+    <div class="fact-sheet-crop" style="background-image:url('${pageImg}')"></div>
+  `;
+
+  overlay.classList.add('active');
+
+  clearTimeout(factAutoCloseTimer);
+  factAutoCloseTimer = setTimeout(() => {
+    closeFactModal();
+  }, 5200);
+}
+
+function closeFactModal() {
+  clearTimeout(factAutoCloseTimer);
+  document.getElementById('factOverlay').classList.remove('active');
+  isAnimating = false;
+}
+
+document.getElementById('factOverlay').addEventListener('click', closeFactModal);
+
+function spawnCupConfetti() {
+  const tv = document.getElementById('tvScreen');
+  for (let i = 0; i < 18; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-cup';
+    el.style.left = Math.random() * 94 + '%';
+    el.style.animationDelay = (Math.random() * 1.1) + 's';
+    el.innerHTML = `
+      <svg viewBox="0 0 60 80" width="100%" height="100%">
+        <path d="M12 22h36l-4 48H16z" fill="${i % 2 ? '#FFD43B' : '#FAF4E8'}" stroke="#1E1C1A" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="8" y="14" width="44" height="8" rx="4" fill="#FAF4E8" stroke="#1E1C1A" stroke-width="4"/>
+        <path d="M28 4h5v10h-5z" fill="#FF6B00" stroke="#1E1C1A" stroke-width="3"/>
+      </svg>
+    `;
+    tv.appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+}
+
+function resetPoster() {
+  closeFactModal();
+  tornSet.clear();
+  isAnimating = false;
+  buildGrid();
+}
+
+/* =========================================================
+   6. QR SCAN TRIGGER & CROSS-DEVICE SYNC
+   ========================================================= */
+function triggerQrScanFlow() {
+  tearCard(null);
+  try {
+    window.open(TARGET_SURVEY_URL, '_blank', 'noopener');
+  } catch (e) {}
+}
+
+document.getElementById('qrHotspot').addEventListener('click', triggerQrScanFlow);
+document.getElementById('qrDock').addEventListener('click', () => {
+  try {
+    window.open(TARGET_SURVEY_URL, '_blank', 'noopener');
+  } catch (e) {}
+});
+
+if (scanChannel) {
+  scanChannel.onmessage = e => {
+    if (e.data && e.data.type === 'QR_SCANNED') {
+      tearCard(null);
+    }
+  };
+}
+
+window.addEventListener('storage', e => {
+  if (e.key === 'onecup_last_scan') {
+    tearCard(null);
+  }
+});
+
+// Poll Firebase Realtime Database every 1.2s for cross-device phone QR scans
+let lastRemoteKey = null;
+let initializedRemote = false;
+
+async function pollRemoteScans() {
+  if (!FIREBASE_SCAN_ENDPOINT || FIREBASE_SCAN_ENDPOINT.includes('YOUR-PROJECT-ID')) return;
+  try {
+    const res = await fetch(`${FIREBASE_SCAN_ENDPOINT}?orderBy="$key"&limitToLast=1`, { cache: 'no-store' });
+    const data = await res.json();
+    if (data && typeof data === 'object') {
+      const latestKey = Object.keys(data)[0];
+      if (!initializedRemote) {
+        lastRemoteKey = latestKey;
+        initializedRemote = true;
+      } else if (latestKey && latestKey !== lastRemoteKey) {
+        lastRemoteKey = latestKey;
+        tearCard(null);
+      }
+    } else {
+      initializedRemote = true;
+    }
+  } catch (e) {}
+}
+
+setInterval(pollRemoteScans, 1200);
+
+// Keyboard shortcut 'R' only if booth staff needs to reset quietly
+window.addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R') {
+    resetPoster();
+  }
+});
+
+window.onload = function () {
+  const params = new URLSearchParams(window.location.search);
+
+  // If opened on a phone after scanning the QR code (?scan=1)
+  if (params.get('scan') === '1') {
+    document.getElementById('surveyRedirectBtn').href = TARGET_SURVEY_URL;
+    document.getElementById('mobileCompanion').classList.add('on');
+    if (scanChannel) {
+      scanChannel.postMessage({ type: 'QR_SCANNED', ts: Date.now() });
+    }
+    try {
+      localStorage.setItem('onecup_last_scan', String(Date.now()));
+    } catch (e) {}
+
+    // Send real-time trigger to Firebase, then auto-redirect user's phone to TARGET_SURVEY_URL
+    const goTarget = () => {
+      window.location.replace(TARGET_SURVEY_URL);
+    };
+
+    if (FIREBASE_SCAN_ENDPOINT && !FIREBASE_SCAN_ENDPOINT.includes('YOUR-PROJECT-ID')) {
+      fetch(FIREBASE_SCAN_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ts: Date.now(), source: 'mobile_qr' }),
+        keepalive: true
+      }).finally(() => setTimeout(goTarget, 350));
+    } else {
+      setTimeout(goTarget, 450);
+    }
+    return;
+  }
+
+  buildGrid();
+  initAssets();
+};
+</script>
+</body>
+</html>
