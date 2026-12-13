@@ -440,14 +440,8 @@
 <div class="mobile-companion" id="mobileCompanion">
   <div class="mobile-card-box">
     <div style="font-size:12px;font-weight:800;color:#FF6B00;letter-spacing:0.6px;text-transform:uppercase">ONE CUP · VGU CANTEEN</div>
-    <h2 style="font-family:'Archivo Black',sans-serif;font-size:26px;margin:6px 0 8px;line-height:1.1">Card Torn on Screen!</h2>
-    <p style="font-size:14px;line-height:1.5;margin:0 0 18px;color:#3A3630">Look up at the TV to see which fun fact you unlocked, then follow <b>One Cup Community</b> in the Facebook app:</p>
-    <a id="surveyRedirectBtn" href="fb://page/?id=61597142667658" style="display:block;width:100%;padding:15px;border-radius:14px;background:#1877F2;color:#FFFFFF;border:3px solid #1E1C1A;box-shadow:0 5px 0 #1E1C1A;font-weight:800;font-size:16px;text-decoration:none;margin-bottom:10px">
-      Open in Facebook App →
-    </a>
-    <a id="webFallbackBtn" href="https://www.facebook.com/profile.php?id=61597142667658" style="display:inline-block;font-size:12.5px;font-weight:700;color:#5C564E;text-decoration:underline;padding:6px">
-      Continue on web browser instead
-    </a>
+    <h2 style="font-family:'Archivo Black',sans-serif;font-size:24px;margin:6px 0 8px;line-height:1.1">Card Torn on Screen!</h2>
+    <p style="font-size:14px;line-height:1.5;margin:0;color:#3A3630">Opening <b>One Cup Community</b> on Facebook...</p>
   </div>
 </div>
 
@@ -459,32 +453,50 @@ const FB_PAGE_ID = '61597142667658';
 const TARGET_SURVEY_URL = `https://www.facebook.com/profile.php?id=${FB_PAGE_ID}`;
 const FIREBASE_SCAN_ENDPOINT = 'https://one-cup-poster-default-rtdb.asia-southeast1.firebasedatabase.app/scans.json';
 
-function getFacebookAppUrl() {
-  const ua = navigator.userAgent || '';
-  if (/Android/i.test(ua)) {
-    return `intent://page/${FB_PAGE_ID}#Intent;scheme=fb;package=com.facebook.katana;S.browser_fallback_url=${encodeURIComponent(TARGET_SURVEY_URL)};end`;
-  }
-  if (/iPhone|iPad|iPod/i.test(ua)) {
-    // Official iOS Facebook Page deep link scheme (opens the Facebook app directly)
-    return `fb://page/?id=${FB_PAGE_ID}`;
-  }
-  return TARGET_SURVEY_URL;
-}
-
 function openFacebookAppOrWeb() {
-  const appUrl = getFacebookAppUrl();
-  window.location.href = appUrl;
+  const ua = navigator.userAgent || '';
+
+  if (/Android/i.test(ua)) {
+    // Android Intent automatically opens the Facebook app if installed, or falls back to S.browser_fallback_url
+    window.location.replace(
+      `intent://page/${FB_PAGE_ID}#Intent;scheme=fb;package=com.facebook.katana;S.browser_fallback_url=${encodeURIComponent(TARGET_SURVEY_URL)};end`
+    );
+    return;
+  }
+
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    let appOpened = false;
+    const markOpened = () => {
+      if (document.hidden) appOpened = true;
+    };
+    document.addEventListener('visibilitychange', markOpened, { once: true });
+
+    // Attempt native Facebook app launch first
+    window.location.href = `fb://profile/${FB_PAGE_ID}`;
+
+    // If Facebook app is not installed or blocked by in-app scanner, auto-open web page after 1.2s
+    setTimeout(() => {
+      document.removeEventListener('visibilitychange', markOpened);
+      if (!appOpened && !document.hidden) {
+        window.location.replace(TARGET_SURVEY_URL);
+      }
+    }, 1200);
+    return;
+  }
+
+  window.location.replace(TARGET_SURVEY_URL);
 }
 
 const ASSETS = {
-  reveal: 'Logo intro.png',
+  reveal: 'Logo intro.png?v=2',
   front: 'QR.png?v=2',
-  pdfUrl: 'funfacts.pdf',
-  pdfPages: [] // Stores crisp rendered data URLs for all 8 pages of funfacts.pdf
+  pdfUrl: 'funfacts.pdf?v=2',
+  pdfPages: []
 };
 
-// Map each of the 8 Polaroid tiles (0..7) to its page index (0..7) in funfacts.pdf
 const TILE_TO_PDF_PAGE = [0, 1, 2, 3, 4, 5, 6, 7];
+const FACT_DISPLAY_MS = 3500;
+const FINAL_REVEAL_HOLD_MS = 8000;
 
 /* =========================================================
    2. WEB AUDIO PAPER TEAR & FLIP SOUND SYNTH
@@ -494,7 +506,6 @@ function playTearSound() {
   try {
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
-
     const dur = 0.28;
     const bufSize = Math.floor(audioCtx.sampleRate * dur);
     const buffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
@@ -502,19 +513,15 @@ function playTearSound() {
     for (let i = 0; i < bufSize; i++) {
       data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.45));
     }
-
     const noise = audioCtx.createBufferSource();
     noise.buffer = buffer;
-
     const filter = audioCtx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.frequency.setValueAtTime(1400, audioCtx.currentTime);
     filter.frequency.exponentialRampToValueAtTime(420, audioCtx.currentTime + dur);
-
     const gain = audioCtx.createGain();
     gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(audioCtx.destination);
@@ -542,24 +549,19 @@ function playRevealChime() {
 }
 
 /* =========================================================
-   3. STATE & ASSET LOADER (Logo intro.png, QR.png, funfacts.pdf)
+   3. STATE & ASSET LOADER
    ========================================================= */
 let tornSet = new Set();
 let isAnimating = false;
 let factAutoCloseTimer = null;
 let autoResetCycleTimer = null;
-const FACT_DISPLAY_MS = 3500;
-const FINAL_REVEAL_HOLD_MS = 8000;
 const scanChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('onecup_qr_scan') : null;
 
 async function renderPdfPages(source) {
   if (!window.pdfjsLib) return false;
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   try {
-    const loadingTask = typeof source === 'string'
-      ? pdfjsLib.getDocument(source)
-      : pdfjsLib.getDocument({ data: source });
-    const pdf = await loadingTask.promise;
+    const pdf = await pdfjsLib.getDocument(source).promise;
     const pages = [];
     for (let p = 1; p <= Math.min(8, pdf.numPages); p++) {
       const page = await pdf.getPage(p);
@@ -567,17 +569,14 @@ async function renderPdfPages(source) {
       const canvas = document.createElement('canvas');
       canvas.width = viewport.width;
       canvas.height = viewport.height;
-      const ctx = canvas.getContext('2d');
-      await page.render({ canvasContext: ctx, viewport }).promise;
+      await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       pages.push(canvas.toDataURL('image/jpeg', 0.92));
     }
     if (pages.length > 0) {
       ASSETS.pdfPages = pages;
       return true;
     }
-  } catch (err) {
-    console.warn('PDF load warning:', err);
-  }
+  } catch (err) {}
   return false;
 }
 
@@ -606,34 +605,31 @@ function applyArtworkStyles() {
 }
 
 function renderLiveQrCode() {
-  const scanUrl = new URL(window.location.href);
-  scanUrl.searchParams.set('scan', '1');
-  const targetUrl = scanUrl.toString();
+  const baseUrl = window.location.origin + window.location.pathname;
+  const scanUrl = `${baseUrl}?scan=1`;
   const box = document.getElementById('qrCodeBox');
   box.innerHTML = '';
 
   if (window.QRCode) {
     new QRCode(box, {
-      text: targetUrl,
-      width: 240,
-      height: 240,
+      text: scanUrl,
+      width: 220,
+      height: 220,
       colorDark: '#1E1C1A',
       colorLight: '#FFFFFF',
       correctLevel: QRCode.CorrectLevel.M
     });
   } else {
-    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=0&data=${encodeURIComponent(targetUrl)}`;
-    box.innerHTML = `<img src="${qrApiUrl}" alt="Scan QR Code">`;
+    box.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=0&data=${encodeURIComponent(scanUrl)}" alt="Scan QR Code">`;
   }
 }
 
 async function initAssets() {
   const [resolvedReveal, resolvedFront] = await Promise.all([
-    resolveFirstValidImage(['Logo intro.png', 'Logo intro.PNG', 'logo intro.png', 'Logo intro.jpg', '5_2.jpg']),
-    resolveFirstValidImage(['QR.png?v=2', 'QR.png', 'QR.PNG', 'qr.png', 'QR.jpg', '7_2.jpg']),
+    resolveFirstValidImage(['Logo intro.png?v=2', 'Logo intro.png', 'Logo intro.jpg']),
+    resolveFirstValidImage(['QR.png?v=2', 'QR.png', 'QR.jpg']),
     renderPdfPages(ASSETS.pdfUrl)
   ]);
-
   ASSETS.reveal = resolvedReveal;
   ASSETS.front = resolvedFront;
   applyArtworkStyles();
@@ -837,15 +833,8 @@ async function bootPoster() {
   // Mobile Phone Companion Mode when QR is scanned (?scan=1)
   if (params.get('scan') === '1') {
     document.getElementById('mobileCompanion').classList.add('on');
-    const btn = document.getElementById('surveyRedirectBtn');
-    const webBtn = document.getElementById('webFallbackBtn');
-    btn.href = getFacebookAppUrl();
-    webBtn.href = TARGET_SURVEY_URL;
-
     await sendRemoteScanSignal();
-    setTimeout(() => {
-      openFacebookAppOrWeb();
-    }, 300);
+    openFacebookAppOrWeb();
     return;
   }
 
