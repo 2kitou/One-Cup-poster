@@ -425,18 +425,18 @@
     <div class="reveal-banner">One Cup Has Landed at VGU Canteen!</div>
 
     <!-- =========================================================
-         LAYER 0: FINAL REVEAL ARTWORK (Logo intro.jpg)
+         LAYER 0: FINAL REVEAL ARTWORK (Logo intro.png)
          ========================================================= -->
     <div class="reveal-layer">
-      <img class="reveal-img" id="revealImg" src="Logo intro.jpg" alt="One Cup 3D Reveal Artwork">
+      <img class="reveal-img" id="revealImg" src="Logo intro.png" alt="One Cup 3D Reveal Artwork">
     </div>
 
     <!-- =========================================================
-         LAYER 1: 8-TILE POLAROID COVER (Cropped from QR.jpg)
+         LAYER 1: 8-TILE POLAROID COVER (Cropped from QR.png)
          ========================================================= -->
     <div class="grid-layer" id="gridLayer"></div>
 
-    <!-- Clickable Hotspot right over your SCAN ME QR code in QR.jpg -->
+    <!-- Clickable Hotspot right over your SCAN ME QR code in QR.png -->
     <button class="qr-hotspot" id="qrHotspot" title="Scan QR Code" aria-label="Scan QR Code"></button>
 
     <!-- Docked SCAN ME QR badge shown after all 8 cards are torn -->
@@ -447,18 +447,6 @@
          ========================================================= -->
     <div class="fact-overlay" id="factOverlay">
       <div class="fact-card" id="factCard"></div>
-    </div>
-
-    <!-- One-Click File Picker Overlay (only shown if local files are blocked by browser sandbox) -->
-    <div class="asset-setup" id="assetSetup">
-      <div class="setup-box">
-        <h3>Load Your 3 Original Files</h3>
-        <p>Select <b>Logo intro.jpg</b>, <b>QR.jpg</b>, and <b>funfacts.pdf</b> at once. Once loaded, all demo buttons disappear for pure QR-scan interaction.</p>
-        <label class="setup-btn">
-          📁 Select Logo intro.jpg, QR.jpg &amp; funfacts.pdf
-          <input type="file" id="multiFileInput" accept="image/*,.pdf,application/pdf" multiple hidden>
-        </label>
-      </div>
     </div>
   </div>
 </div>
@@ -477,15 +465,15 @@
 
 <script>
 /* =========================================================
-   1. CONFIGURATION (Your Exact Files: Logo intro.jpg, QR.jpg, funfacts.pdf)
+   1. CONFIGURATION (Your Exact Files: Logo intro.png, QR.png, funfacts.pdf)
    ========================================================= */
 const TARGET_SURVEY_URL = 'https://www.facebook.com/profile.php?id=61597142667658';
 // Paste your Firebase Realtime Database URL here (keep /scans.json at the end)
 const FIREBASE_SCAN_ENDPOINT = 'https://one-cup-poster-default-rtdb.asia-southeast1.firebasedatabase.app/';
 
 const ASSETS = {
-  reveal: 'Logo intro.jpg',
-  front: 'QR.jpg',
+  reveal: 'Logo intro.png',
+  front: 'QR.png',
   pdfUrl: 'funfacts.pdf',
   pdfPages: [] // Stores crisp rendered data URLs for all 8 pages of funfacts.pdf
 };
@@ -589,10 +577,18 @@ async function renderPdfPages(source) {
 function checkImageLoad(src) {
   return new Promise(resolve => {
     const img = new Image();
-    img.onload = () => resolve(true);
-    img.onerror = () => resolve(false);
+    img.onload = () => resolve(src);
+    img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+async function resolveFirstValidImage(candidates) {
+  for (const url of candidates) {
+    const ok = await checkImageLoad(url);
+    if (ok) return ok;
+  }
+  return candidates[0];
 }
 
 function applyArtworkStyles() {
@@ -604,288 +600,18 @@ function applyArtworkStyles() {
 }
 
 async function initAssets() {
-  const [okReveal, okFront, pdfOk] = await Promise.all([
-    checkImageLoad(ASSETS.reveal),
-    checkImageLoad(ASSETS.front),
+  const [resolvedReveal, resolvedFront] = await Promise.all([
+    resolveFirstValidImage(['Logo intro.png', 'Logo intro.PNG', 'logo intro.png', 'Logo intro.jpg', '5_2.jpg']),
+    resolveFirstValidImage(['QR.png', 'QR.PNG', 'qr.png', 'QR.jpg', '7_2.jpg']),
     renderPdfPages(ASSETS.pdfUrl)
   ]);
 
+  ASSETS.reveal = resolvedReveal;
+  ASSETS.front = resolvedFront;
   applyArtworkStyles();
-
-  // Only show the file picker if browser sandbox blocks reading the local folder
-  if (!okReveal || !okFront || !pdfOk) {
-    document.getElementById('assetSetup').classList.add('on');
-  }
-}
-
-document.getElementById('multiFileInput').addEventListener('change', async e => {
-  const files = Array.from(e.target.files || []);
-  let pdfBuffer = null;
-
-  files.forEach(file => {
-    const name = file.name.toLowerCase();
-    const url = URL.createObjectURL(file);
-    if (name.endsWith('.pdf') || file.type === 'application/pdf') {
-      pdfBuffer = file.arrayBuffer();
-    } else if (name.includes('logo') || name.includes('intro') || name.includes('5')) {
-      ASSETS.reveal = url;
-    } else if (name.includes('qr') || name.includes('7')) {
-      ASSETS.front = url;
-    }
-  });
-
-  if (pdfBuffer) {
-    const buf = await pdfBuffer;
-    await renderPdfPages(buf);
-  }
-
-  applyArtworkStyles();
-  document.getElementById('assetSetup').classList.remove('on');
-});
-
-/* =========================================================
-   4. BUILD 8-TILE POLAROID GRID FROM QR.jpg
-   ========================================================= */
-function buildGrid() {
-  const grid = document.getElementById('gridLayer');
-  grid.innerHTML = '';
-
-  for (let i = 0; i < 8; i++) {
-    const col = i % 4;
-    const row = Math.floor(i / 4);
-    const posX = (col / 3) * 100;
-    const posY = row * 100;
-
-    const slot = document.createElement('div');
-    slot.className = 'tile-slot';
-    slot.dataset.idx = i;
-
-    slot.innerHTML = `
-      <div class="polaroid" title="Scan QR or tap to tear card #${i + 1}">
-        <div class="front-slice" style="background-image:url('${ASSETS.front}');background-position:${posX}% ${posY}%"></div>
-        <span class="tile-badge">#0${i + 1}</span>
-      </div>
-    `;
-
-    slot.addEventListener('click', () => tearCard(i));
-    grid.appendChild(slot);
-  }
-
-  updateHud();
-}
-
-function updateHud() {
-  const left = 8 - tornSet.size;
-  document.getElementById('remainTxt').textContent =
-    left > 0
-      ? `${left} / 8 cards left · Scan QR to tear a card`
-      : 'All 8 cards torn · One Cup revealed!';
-
-  const tv = document.getElementById('tvScreen');
-  const hotspot = document.getElementById('qrHotspot');
-  if (left === 0) {
-    tv.classList.add('all-revealed');
-    hotspot.style.display = 'none';
-  } else {
-    tv.classList.remove('all-revealed');
-    hotspot.style.display = 'block';
-  }
 }
 
 /* =========================================================
-   5. TEAR RANDOM CARD & FLIP TO FUNFACT PAGE
+   4. BUILD 8-TILE POLAROID GRID FROM QR.png
    ========================================================= */
-function tearCard(forcedIdx = null) {
-  if (isAnimating) return;
-
-  const remaining = [];
-  for (let i = 0; i < 8; i++) {
-    if (!tornSet.has(i)) remaining.push(i);
-  }
-  if (remaining.length === 0) return;
-
-  const idx = (forcedIdx !== null && !tornSet.has(forcedIdx))
-    ? forcedIdx
-    : remaining[Math.floor(Math.random() * remaining.length)];
-
-  isAnimating = true;
-  tornSet.add(idx);
-
-  const slot = document.querySelector(`.tile-slot[data-idx="${idx}"]`);
-  if (slot) {
-    slot.classList.add('tearing');
-  }
-
-  playTearSound();
-
-  setTimeout(() => {
-    if (slot) {
-      slot.classList.remove('tearing');
-      slot.classList.add('torn');
-    }
-    updateHud();
-    showFactCard(idx);
-
-    if (tornSet.size === 8) {
-      setTimeout(() => {
-        playRevealChime();
-        spawnCupConfetti();
-      }, 450);
-    }
-  }, 560);
-}
-
-function showFactCard(idx) {
-  const overlay = document.getElementById('factOverlay');
-  const card = document.getElementById('factCard');
-  const pageIdx = TILE_TO_PDF_PAGE[idx] ?? idx;
-  const pageImg = ASSETS.pdfPages[pageIdx] || '';
-
-  card.innerHTML = `
-    <div class="fact-sheet-crop" style="background-image:url('${pageImg}')"></div>
-  `;
-
-  overlay.classList.add('active');
-
-  clearTimeout(factAutoCloseTimer);
-  factAutoCloseTimer = setTimeout(() => {
-    closeFactModal();
-  }, 5200);
-}
-
-function closeFactModal() {
-  clearTimeout(factAutoCloseTimer);
-  document.getElementById('factOverlay').classList.remove('active');
-  isAnimating = false;
-}
-
-document.getElementById('factOverlay').addEventListener('click', closeFactModal);
-
-function spawnCupConfetti() {
-  const tv = document.getElementById('tvScreen');
-  for (let i = 0; i < 18; i++) {
-    const el = document.createElement('div');
-    el.className = 'confetti-cup';
-    el.style.left = Math.random() * 94 + '%';
-    el.style.animationDelay = (Math.random() * 1.1) + 's';
-    el.innerHTML = `
-      <svg viewBox="0 0 60 80" width="100%" height="100%">
-        <path d="M12 22h36l-4 48H16z" fill="${i % 2 ? '#FFD43B' : '#FAF4E8'}" stroke="#1E1C1A" stroke-width="4" stroke-linejoin="round"/>
-        <rect x="8" y="14" width="44" height="8" rx="4" fill="#FAF4E8" stroke="#1E1C1A" stroke-width="4"/>
-        <path d="M28 4h5v10h-5z" fill="#FF6B00" stroke="#1E1C1A" stroke-width="3"/>
-      </svg>
-    `;
-    tv.appendChild(el);
-    setTimeout(() => el.remove(), 4200);
-  }
-}
-
-function resetPoster() {
-  closeFactModal();
-  tornSet.clear();
-  isAnimating = false;
-  buildGrid();
-}
-
-/* =========================================================
-   6. QR SCAN TRIGGER & CROSS-DEVICE SYNC
-   ========================================================= */
-function triggerQrScanFlow() {
-  tearCard(null);
-  try {
-    window.open(TARGET_SURVEY_URL, '_blank', 'noopener');
-  } catch (e) {}
-}
-
-document.getElementById('qrHotspot').addEventListener('click', triggerQrScanFlow);
-document.getElementById('qrDock').addEventListener('click', () => {
-  try {
-    window.open(TARGET_SURVEY_URL, '_blank', 'noopener');
-  } catch (e) {}
-});
-
-if (scanChannel) {
-  scanChannel.onmessage = e => {
-    if (e.data && e.data.type === 'QR_SCANNED') {
-      tearCard(null);
-    }
-  };
-}
-
-window.addEventListener('storage', e => {
-  if (e.key === 'onecup_last_scan') {
-    tearCard(null);
-  }
-});
-
-// Poll Firebase Realtime Database every 1.2s for cross-device phone QR scans
-let lastRemoteKey = null;
-let initializedRemote = false;
-
-async function pollRemoteScans() {
-  if (!FIREBASE_SCAN_ENDPOINT || FIREBASE_SCAN_ENDPOINT.includes('YOUR-PROJECT-ID')) return;
-  try {
-    const res = await fetch(`${FIREBASE_SCAN_ENDPOINT}?orderBy="$key"&limitToLast=1`, { cache: 'no-store' });
-    const data = await res.json();
-    if (data && typeof data === 'object') {
-      const latestKey = Object.keys(data)[0];
-      if (!initializedRemote) {
-        lastRemoteKey = latestKey;
-        initializedRemote = true;
-      } else if (latestKey && latestKey !== lastRemoteKey) {
-        lastRemoteKey = latestKey;
-        tearCard(null);
-      }
-    } else {
-      initializedRemote = true;
-    }
-  } catch (e) {}
-}
-
-setInterval(pollRemoteScans, 1200);
-
-// Keyboard shortcut 'R' only if booth staff needs to reset quietly
-window.addEventListener('keydown', e => {
-  if (e.key === 'r' || e.key === 'R') {
-    resetPoster();
-  }
-});
-
-window.onload = function () {
-  const params = new URLSearchParams(window.location.search);
-
-  // If opened on a phone after scanning the QR code (?scan=1)
-  if (params.get('scan') === '1') {
-    document.getElementById('surveyRedirectBtn').href = TARGET_SURVEY_URL;
-    document.getElementById('mobileCompanion').classList.add('on');
-    if (scanChannel) {
-      scanChannel.postMessage({ type: 'QR_SCANNED', ts: Date.now() });
-    }
-    try {
-      localStorage.setItem('onecup_last_scan', String(Date.now()));
-    } catch (e) {}
-
-    // Send real-time trigger to Firebase, then auto-redirect user's phone to TARGET_SURVEY_URL
-    const goTarget = () => {
-      window.location.replace(TARGET_SURVEY_URL);
-    };
-
-    if (FIREBASE_SCAN_ENDPOINT && !FIREBASE_SCAN_ENDPOINT.includes('YOUR-PROJECT-ID')) {
-      fetch(FIREBASE_SCAN_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ts: Date.now(), source: 'mobile_qr' }),
-        keepalive: true
-      }).finally(() => setTimeout(goTarget, 350));
-    } else {
-      setTimeout(goTarget, 450);
-    }
-    return;
-  }
-
-  buildGrid();
-  initAssets();
-};
-</script>
-</body>
-</html>
+// ... existing code ... -->
