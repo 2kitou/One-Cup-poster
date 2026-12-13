@@ -440,9 +440,12 @@
   <div class="mobile-card-box">
     <div style="font-size:12px;font-weight:800;color:#FF6B00;letter-spacing:0.6px;text-transform:uppercase">ONE CUP · VGU CANTEEN</div>
     <h2 style="font-family:'Archivo Black',sans-serif;font-size:26px;margin:6px 0 8px;line-height:1.1">Card Torn on Screen!</h2>
-    <p style="font-size:14px;line-height:1.5;margin:0 0 18px;color:#3A3630">Redirecting you to One Cup now... Look up at the screen to see your fun fact!</p>
-    <a id="surveyRedirectBtn" href="#" style="display:block;width:100%;padding:14px;border-radius:14px;background:#FF6B00;color:#1E1C1A;border:3px solid #1E1C1A;box-shadow:0 5px 0 #1E1C1A;font-weight:800;font-size:15px;text-decoration:none">
-      Open One Cup Link Now →
+    <p style="font-size:14px;line-height:1.5;margin:0 0 18px;color:#3A3630">Look up at the TV to see which fun fact you unlocked, then follow <b>One Cup Community</b> in the Facebook app:</p>
+    <a id="surveyRedirectBtn" href="fb://page/?id=61597142667658" style="display:block;width:100%;padding:15px;border-radius:14px;background:#1877F2;color:#FFFFFF;border:3px solid #1E1C1A;box-shadow:0 5px 0 #1E1C1A;font-weight:800;font-size:16px;text-decoration:none;margin-bottom:10px">
+      Open in Facebook App →
+    </a>
+    <a id="webFallbackBtn" href="https://www.facebook.com/profile.php?id=61597142667658" style="display:inline-block;font-size:12.5px;font-weight:700;color:#5C564E;text-decoration:underline;padding:6px">
+      Continue on web browser instead
     </a>
   </div>
 </div>
@@ -455,17 +458,22 @@ const FB_PAGE_ID = '61597142667658';
 const TARGET_SURVEY_URL = `https://www.facebook.com/profile.php?id=${FB_PAGE_ID}`;
 const FIREBASE_SCAN_ENDPOINT = 'https://one-cup-poster-default-rtdb.asia-southeast1.firebasedatabase.app/scans.json';
 
-function openFacebookAppOrWeb() {
+function getFacebookAppUrl() {
   const ua = navigator.userAgent || '';
-  const isAndroid = /Android/i.test(ua);
-  const isIOS = /iPhone|iPad|iPod/i.test(ua);
-
-  if (isAndroid) {
-    // Android Intent launches the native Facebook app directly with automatic web fallback
-    const intentUrl = `intent://page/${FB_PAGE_ID}#Intent;scheme=fb;package=com.facebook.katana;S.browser_fallback_url=${encodeURIComponent(TARGET_SURVEY_URL)};end`;
-    window.location.replace(intentUrl);
-    return;
+  if (/Android/i.test(ua)) {
+    return `intent://page/${FB_PAGE_ID}#Intent;scheme=fb;package=com.facebook.katana;S.browser_fallback_url=${encodeURIComponent(TARGET_SURVEY_URL)};end`;
   }
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    // Official iOS Facebook Page deep link scheme (opens the Facebook app directly)
+    return `fb://page/?id=${FB_PAGE_ID}`;
+  }
+  return TARGET_SURVEY_URL;
+}
+
+function openFacebookAppOrWeb() {
+  const appUrl = getFacebookAppUrl();
+  window.location.href = appUrl;
+}
 
   if (isIOS) {
     // iOS deep link opens the native Facebook app; falls back to Safari/web if app is not installed
@@ -825,17 +833,15 @@ window.onload = async function () {
   if (params.get('scan') === '1') {
     document.getElementById('mobileCompanion').classList.add('on');
     const btn = document.getElementById('surveyRedirectBtn');
-    btn.href = TARGET_SURVEY_URL;
-    btn.textContent = 'Open in Facebook App →';
-    btn.addEventListener('click', e => {
-      e.preventDefault();
-      openFacebookAppOrWeb();
-    });
+    const webBtn = document.getElementById('webFallbackBtn');
+    btn.href = getFacebookAppUrl();
+    webBtn.href = TARGET_SURVEY_URL;
 
     await sendRemoteScanSignal();
+    // Attempt immediate native app launch; if iOS blocks auto-open, the big blue button stays ready without overwriting with m.facebook.com
     setTimeout(() => {
       openFacebookAppOrWeb();
-    }, 350);
+    }, 300);
     return;
   }
 
