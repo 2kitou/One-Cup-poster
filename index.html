@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
   :root {
     --or: #FF6B00;
@@ -605,11 +606,25 @@ function applyArtworkStyles() {
 }
 
 function renderLiveQrCode() {
-  // Automatically builds the exact ?scan=1 URL for whatever GitHub Pages / domain you host on
   const scanUrl = new URL(window.location.href);
   scanUrl.searchParams.set('scan', '1');
-  const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=0&data=${encodeURIComponent(scanUrl.toString())}`;
-  document.getElementById('qrCodeBox').innerHTML = `<img src="${qrApiUrl}" alt="Scan QR Code">`;
+  const targetUrl = scanUrl.toString();
+  const box = document.getElementById('qrCodeBox');
+  box.innerHTML = '';
+
+  if (window.QRCode) {
+    new QRCode(box, {
+      text: targetUrl,
+      width: 240,
+      height: 240,
+      colorDark: '#1E1C1A',
+      colorLight: '#FFFFFF',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } else {
+    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=0&data=${encodeURIComponent(targetUrl)}`;
+    box.innerHTML = `<img src="${qrApiUrl}" alt="Scan QR Code">`;
+  }
 }
 
 async function initAssets() {
@@ -812,7 +827,11 @@ function startRemoteScanListener() {
 /* =========================================================
    7. BOOT & EVENT WIRING
    ========================================================= */
-window.onload = async function () {
+let hasBooted = false;
+async function bootPoster() {
+  if (hasBooted) return;
+  hasBooted = true;
+
   const params = new URLSearchParams(window.location.search);
 
   // Mobile Phone Companion Mode when QR is scanned (?scan=1)
@@ -824,7 +843,6 @@ window.onload = async function () {
     webBtn.href = TARGET_SURVEY_URL;
 
     await sendRemoteScanSignal();
-    // Attempt immediate native app launch; if iOS blocks auto-open, the big blue button stays ready without overwriting with m.facebook.com
     setTimeout(() => {
       openFacebookAppOrWeb();
     }, 300);
@@ -849,7 +867,6 @@ window.onload = async function () {
     closeFactModal();
   });
 
-  // Hidden booth staff shortcut: Press 'R' on keyboard to reset all 8 cards
   document.addEventListener('keydown', e => {
     if (e.key === 'r' || e.key === 'R') resetPoster();
   });
@@ -861,7 +878,13 @@ window.onload = async function () {
       }
     };
   }
-};
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bootPoster);
+} else {
+  bootPoster();
+}
 </script>
 </body>
 </html>
