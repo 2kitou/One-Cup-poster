@@ -803,11 +803,53 @@ async function sendRemoteScanSignal() {
 
 async function cleanupOldFirebaseScans(data, now) {
   const baseEndpoint = FIREBASE_SCAN_ENDPOINT.replace(/\.json$/, '');
-  const staleKeys = Object.keys(data).filter(k => data[k] && now - data[k].ts > 5 * 60 * 1000);
-  for (const k of staleKeys.slice(0, 10)) {
+  const staleKeys = Object.keys(data).filter(k => data[k] && typeof data[k] === 'object' && now - data[k].ts > 3 * 60 * 1000);
+  for (const k of staleKeys.slice(0, 15)) {
     try {
       await fetch(`${baseEndpoint}/${encodeURIComponent(k)}.json`, { method: 'DELETE' });
     } catch (e) {}
+  }
+}
+
+async function startRemoteScanListener() {
+  if (FIREBASE_SCAN_ENDPOINT.includes('YOUR-PROJECT-ID')) return;
+  let pollCount = 0;
+
+  // Snapshot existing keys at boot so clock differences between phones & laptop never drop a scan!
+  try {
+    const initRes = await fetch(FIREBASE_SCAN_ENDPOINT);
+    const initData = await initRes.json();
+    if (initData && typeof initData === 'object' && !initData.error) {
+      Object.keys(initData).forEach(k => processedScanIds.add(k));
+    }
+  } catch (e) {}
+
+  setInterval(async () => {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(FIREBASE_SCAN_ENDPOINT, { signal: controller.signal });
+      clearTimeout(timeoutId);
+      const data = await res.json();
+      if (!data || typeof data !== 'object' || data.error) return;
+
+      const sortedKeys = Object.keys(data).sort();
+      for (const key of sortedKeys) {
+        const item = data[key];
+        if (!processedScanIds.has(key) && item && typeof item === 'object') {
+          processedScanIds.add(key);
+          triggerTearCard();
+        }
+      }
+
+      // Auto-purge Firebase records older than 3 minutes every ~15 seconds
+      pollCount++;
+      if (pollCount % 15 === 0) {
+        cleanupOldFirebaseScans(data, Date.now());
+      }
+    } catch (e) {}
+  }, 1000);
+}
   }
 }
 
