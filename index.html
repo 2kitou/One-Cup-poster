@@ -466,10 +466,8 @@ function openFacebookAppOrWeb() {
     return;
   }
 
-  const appBtn = document.getElementById('openFbAppBtn');
-  if (appBtn) {
-    appBtn.href = TARGET_SURVEY_URL;
-  }
+  // Direct Universal Link redirect so mobile Safari immediately loads Facebook without an extra tap
+  window.location.replace(TARGET_SURVEY_URL);
 }
 
 const ASSETS = {
