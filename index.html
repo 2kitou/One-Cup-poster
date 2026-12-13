@@ -475,20 +475,6 @@ function openFacebookAppOrWeb() {
   window.location.href = appUrl;
 }
 
-  if (isIOS) {
-    // iOS deep link opens the native Facebook app; falls back to Safari/web if app is not installed
-    window.location.href = `fb://profile/${FB_PAGE_ID}`;
-    setTimeout(() => {
-      if (!document.hidden) {
-        window.location.replace(TARGET_SURVEY_URL);
-      }
-    }, 1100);
-    return;
-  }
-
-  window.location.replace(TARGET_SURVEY_URL);
-}
-
 const ASSETS = {
   reveal: 'Logo intro.png',
   front: 'QR.png?v=2',
