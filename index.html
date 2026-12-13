@@ -56,182 +56,71 @@
   }
 
   /* =========================================================
-     LAYER 0: FINAL REVEAL SCENE (Logo intro.png)
+     LAYER 2: PERSISTENT "SCAN ME" QR CARD (Always intact across all 8 scans!)
      ========================================================= */
-  .reveal-layer {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    background: var(--or);
-    overflow: hidden;
-  }
-
-  .reveal-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-    transition: transform 0.9s cubic-bezier(0.22, 1.2, 0.36, 1);
-  }
-
-  .tv-screen.all-revealed .reveal-img {
-    transform: scale(1.03);
-  }
-
-  .reveal-banner {
-    position: absolute;
-    top: 22px;
-    left: 50%;
-    transform: translateX(-50%) translateY(-140%);
-    background: var(--cr);
-    color: var(--k);
-    border: 3px solid var(--k);
-    box-shadow: 0 6px 0 var(--k);
-    padding: 10px 24px;
-    border-radius: 999px;
-    font-family: 'Archivo Black', sans-serif;
-    font-size: clamp(14px, 1.5vw, 22px);
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    z-index: 4;
-    transition: transform 0.6s cubic-bezier(0.22, 1.25, 0.36, 1);
-    white-space: nowrap;
-  }
-
-  .tv-screen.all-revealed .reveal-banner {
-    transform: translateX(-50%) translateY(0);
-  }
-
-  /* =========================================================
-     LAYER 1: 8-TILE POLAROID TEASER GRID (Cropped from QR.png)
-     ========================================================= */
-  .grid-layer {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    grid-template-rows: repeat(2, 1fr);
-    padding: 0 3.2%;
-    gap: 0;
-    pointer-events: none;
-  }
-
-  .tile-slot {
-    position: relative;
-    perspective: 1200px;
-    pointer-events: auto;
-  }
-
-  .polaroid {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    cursor: pointer;
-    transform-origin: top left;
-    transition: transform 0.22s ease, filter 0.22s ease;
-    overflow: hidden;
-  }
-
-  .polaroid:hover {
-    transform: scale(0.985) rotate(-0.5deg);
-    filter: brightness(1.03) drop-shadow(0 12px 24px rgba(0, 0, 0, 0.35));
-    z-index: 3;
-  }
-
-  /* Exact 4x2 slice from uploaded QR.png */
-  .front-slice {
-    position: absolute;
-    inset: 0;
-    background-repeat: no-repeat;
-    background-size: 428% 200%;
-  }
-
-  .tile-badge {
-    position: absolute;
-    bottom: 8px;
-    right: 12px;
-    font-size: 11px;
-    font-weight: 800;
-    color: #8C857B;
-    background: rgba(246, 242, 233, 0.85);
-    padding: 1px 6px;
-    border-radius: 4px;
-  }
-
-  /* Tear-Off Animation when scanned */
-  .tile-slot.tearing .polaroid {
-    animation: tearAway 0.85s cubic-bezier(0.32, 0, 0.67, 0.15) forwards;
-    pointer-events: none;
-  }
-
-  .tile-slot.torn {
-    pointer-events: none;
-    visibility: hidden;
-  }
-
-  @keyframes tearAway {
-    0% {
-      transform: rotate(0deg) translateY(0) scale(1);
-      opacity: 1;
-    }
-    25% {
-      transform: rotate(5deg) translateY(14px) scale(1.03);
-      opacity: 1;
-    }
-    100% {
-      transform: rotate(24deg) translate(90px, 520px) scale(0.82);
-      opacity: 0;
-    }
-  }
-
-  /* =========================================================
-     LAYER 2: CLICKABLE HOTSPOT OVER YOUR "SCAN ME" QR IN QR.png
-     ========================================================= */
-  .qr-hotspot {
+  .qr-center-card {
     position: absolute;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
     z-index: 5;
-    width: 14.5%;
-    height: 36%;
-    border-radius: 20px;
+    width: clamp(128px, 13.8vw, 210px);
+    background: #231F1B;
+    color: #FFFFFF;
+    border-radius: clamp(16px, 1.8vw, 26px);
+    padding: clamp(10px, 1.1vw, 16px);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     cursor: pointer;
-    background: transparent;
-    border: 0;
+    transition: all 0.55s cubic-bezier(0.22, 1.25, 0.36, 1);
   }
 
-  .qr-hotspot:hover {
-    box-shadow: 0 0 0 4px rgba(255, 212, 59, 0.75);
+  .qr-center-card:hover {
+    transform: translate(-50%, -50%) scale(1.04);
+    box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55), 0 0 0 4px var(--bu);
   }
 
-  /* Floating Mini QR badge shown only after all 8 cards are torn */
-  .qr-dock {
-    position: absolute;
-    right: 22px;
-    bottom: 22px;
-    z-index: 5;
-    width: clamp(120px, 11vw, 165px);
-    aspect-ratio: 160 / 225;
-    border-radius: 18px;
-    overflow: hidden;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
-    border: 3px solid var(--k);
-    background-repeat: no-repeat;
-    background-size: 690% 278%;
-    background-position: 50% 50%;
-    opacity: 0;
-    pointer-events: none;
-    transform: scale(0.8);
-    transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1.25, 0.36, 1);
-    cursor: pointer;
+  .qr-center-title {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-weight: 700;
+    font-size: clamp(12px, 1.35vw, 21px);
+    letter-spacing: 0.6px;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+    width: 86%;
+    text-align: center;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.85);
   }
 
-  .tv-screen.all-revealed .qr-dock {
-    opacity: 1;
-    pointer-events: auto;
-    transform: scale(1);
+  .qr-white-box {
+    width: 86%;
+    aspect-ratio: 1 / 1;
+    background: #FFFFFF;
+    border-radius: clamp(8px, 0.9vw, 14px);
+    padding: 7%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .qr-white-box img,
+  .qr-white-box svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* When all 8 cards are torn, slide SCAN ME smoothly to bottom-right so One Cup logo shines! */
+  .tv-screen.all-revealed .qr-center-card {
+    left: calc(100% - clamp(95px, 9vw, 135px));
+    top: calc(100% - clamp(115px, 11vw, 165px));
+    width: clamp(115px, 10.5vw, 155px);
+  }
+
+  .tv-screen.all-revealed .qr-center-card:hover {
+    transform: translate(-50%, -50%) scale(1.05);
   }
 
   /* =========================================================
@@ -380,11 +269,11 @@
          ========================================================= -->
     <div class="grid-layer" id="gridLayer"></div>
 
-    <!-- Clickable Hotspot right over your SCAN ME QR code in QR.png -->
-    <button class="qr-hotspot" id="qrHotspot" title="Scan QR Code" aria-label="Scan QR Code"></button>
-
-    <!-- Docked SCAN ME QR badge shown after all 8 cards are torn -->
-    <div class="qr-dock" id="qrDock" title="Scan QR Code"></div>
+    <!-- Persistent SCAN ME QR Card (Never gets torn when cards #02/#03/#06/#07 fall!) -->
+    <div class="qr-center-card" id="qrCenterCard" title="Scan QR with your phone camera">
+      <div class="qr-center-title">SCAN ME</div>
+      <div class="qr-white-box" id="qrCodeBox"></div>
+    </div>
 
     <!-- =========================================================
          LAYER 3: FLIPPED FACT CARD SPOTLIGHT (Rendered from funfacts.pdf)
@@ -535,10 +424,17 @@ async function resolveFirstValidImage(candidates) {
 
 function applyArtworkStyles() {
   document.getElementById('revealImg').src = ASSETS.reveal;
-  document.getElementById('qrDock').style.backgroundImage = `url("${ASSETS.front}")`;
   document.querySelectorAll('.front-slice').forEach(el => {
     el.style.backgroundImage = `url("${ASSETS.front}")`;
   });
+}
+
+function renderLiveQrCode() {
+  // Automatically builds the exact ?scan=1 URL for whatever GitHub Pages / domain you host on
+  const scanUrl = new URL(window.location.href);
+  scanUrl.searchParams.set('scan', '1');
+  const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=0&data=${encodeURIComponent(scanUrl.toString())}`;
+  document.getElementById('qrCodeBox').innerHTML = `<img src="${qrApiUrl}" alt="Scan QR Code">`;
 }
 
 async function initAssets() {
@@ -589,7 +485,6 @@ function updateHUD() {
     ? `${left} / 8 cards left · Scan QR to tear a card`
     : '8 / 8 revealed! Scan QR anytime';
   document.getElementById('tvScreen').classList.toggle('all-revealed', left === 0);
-  document.getElementById('qrHotspot').style.display = left === 0 ? 'none' : 'block';
 }
 
 /* =========================================================
@@ -740,15 +635,16 @@ window.onload = async function () {
 
   // Kiosk / TV Screen Mode
   buildGrid();
+  renderLiveQrCode();
   await initAssets();
   startRemoteScanListener();
 
-  document.getElementById('qrHotspot').addEventListener('click', () => {
-    triggerTearCard();
-  });
-
-  document.getElementById('qrDock').addEventListener('click', () => {
-    window.open(TARGET_SURVEY_URL, '_blank', 'noopener');
+  document.getElementById('qrCenterCard').addEventListener('click', () => {
+    if (tornSet.size === 8) {
+      window.open(TARGET_SURVEY_URL, '_blank', 'noopener');
+    } else {
+      triggerTearCard();
+    }
   });
 
   document.getElementById('factOverlay').addEventListener('click', () => {
