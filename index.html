@@ -302,6 +302,27 @@
     background-color: #F4EFE6;
   }
 
+  .fact-timer-bar {
+    height: 6px;
+    width: 100%;
+    background: rgba(30, 28, 26, 0.14);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 10px;
+  }
+
+  .fact-timer-fill {
+    height: 100%;
+    width: 100%;
+    background: var(--or);
+    transform-origin: left center;
+  }
+
+  @keyframes shrinkTimer {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+  }
+
   /* Minimal Kiosk Status Pill */
   .hud-status {
     position: absolute;
@@ -435,7 +456,7 @@ const FIREBASE_SCAN_ENDPOINT = 'https://one-cup-poster-default-rtdb.asia-southea
 
 const ASSETS = {
   reveal: 'Logo intro.png',
-  front: 'QR.png',
+  front: 'QR.png?v=2',
   pdfUrl: 'funfacts.pdf',
   pdfPages: [] // Stores crisp rendered data URLs for all 8 pages of funfacts.pdf
 };
@@ -504,6 +525,9 @@ function playRevealChime() {
 let tornSet = new Set();
 let isAnimating = false;
 let factAutoCloseTimer = null;
+let autoResetCycleTimer = null;
+const FACT_DISPLAY_MS = 3500;
+const FINAL_REVEAL_HOLD_MS = 8000;
 const scanChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('onecup_qr_scan') : null;
 
 async function renderPdfPages(source) {
@@ -570,7 +594,7 @@ function renderLiveQrCode() {
 async function initAssets() {
   const [resolvedReveal, resolvedFront] = await Promise.all([
     resolveFirstValidImage(['Logo intro.png', 'Logo intro.PNG', 'logo intro.png', 'Logo intro.jpg', '5_2.jpg']),
-    resolveFirstValidImage(['QR.png', 'QR.PNG', 'qr.png', 'QR.jpg', '7_2.jpg']),
+    resolveFirstValidImage(['QR.png?v=2', 'QR.png', 'QR.PNG', 'qr.png', 'QR.jpg', '7_2.jpg']),
     renderPdfPages(ASSETS.pdfUrl)
   ]);
 
@@ -653,29 +677,39 @@ function showFactCard(idx) {
   const pageIdx = TILE_TO_PDF_PAGE[idx];
   const pageImg = ASSETS.pdfPages[pageIdx];
 
-  document.getElementById('factCard').innerHTML = pageImg
-    ? `<div class="fact-sheet-crop" style="background-image:url('${pageImg}');"></div>`
-    : `<div class="fact-sheet-crop" style="display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-weight:800;">Card #${idx + 1} Unlocked!</div>`;
+  document.getElementById('factCard').innerHTML = `
+    ${pageImg
+      ? `<div class="fact-sheet-crop" style="background-image:url('${pageImg}');"></div>`
+      : `<div class="fact-sheet-crop" style="display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-weight:800;">Card #${idx + 1} Unlocked!</div>`
+    }
+    <div class="fact-timer-bar">
+      <div class="fact-timer-fill" style="animation: shrinkTimer ${FACT_DISPLAY_MS}ms linear forwards;"></div>
+    </div>
+  `;
 
   const overlay = document.getElementById('factOverlay');
   overlay.classList.add('active');
 
-  clearTimeout(factAutoCloseTimer);
-  factAutoCloseTimer = setTimeout(() => {
-    closeFactModal();
-  }, 4800);
+  if (factAutoCloseTimer) clearTimeout(factAutoCloseTimer);
+  factAutoCloseTimer = setTimeout(closeFactModal, FACT_DISPLAY_MS);
 }
 
 function closeFactModal() {
-  clearTimeout(factAutoCloseTimer);
+  if (factAutoCloseTimer) {
+    clearTimeout(factAutoCloseTimer);
+    factAutoCloseTimer = null;
+  }
   const overlay = document.getElementById('factOverlay');
-  if (!overlay.classList.contains('active')) return;
   overlay.classList.remove('active');
   isAnimating = false;
 
   if (tornSet.size === 8) {
     playRevealChime();
     spawnCupConfetti();
+    if (autoResetCycleTimer) clearTimeout(autoResetCycleTimer);
+    autoResetCycleTimer = setTimeout(() => {
+      resetPoster();
+    }, FINAL_REVEAL_HOLD_MS);
   }
 }
 
@@ -699,7 +733,15 @@ function spawnCupConfetti() {
 }
 
 function resetPoster() {
-  closeFactModal();
+  if (autoResetCycleTimer) {
+    clearTimeout(autoResetCycleTimer);
+    autoResetCycleTimer = null;
+  }
+  if (factAutoCloseTimer) {
+    clearTimeout(factAutoCloseTimer);
+    factAutoCloseTimer = null;
+  }
+  document.getElementById('factOverlay').classList.remove('active');
   tornSet.clear();
   isAnimating = false;
   buildGrid();
