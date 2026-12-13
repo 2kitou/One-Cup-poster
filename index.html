@@ -451,8 +451,35 @@
 /* =========================================================
    1. CONFIGURATION (Your Exact Files: Logo intro.png, QR.png, funfacts.pdf)
    ========================================================= */
-const TARGET_SURVEY_URL = 'https://www.facebook.com/profile.php?id=61597142667658';
+const FB_PAGE_ID = '61597142667658';
+const TARGET_SURVEY_URL = `https://www.facebook.com/profile.php?id=${FB_PAGE_ID}`;
 const FIREBASE_SCAN_ENDPOINT = 'https://one-cup-poster-default-rtdb.asia-southeast1.firebasedatabase.app/scans.json';
+
+function openFacebookAppOrWeb() {
+  const ua = navigator.userAgent || '';
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+
+  if (isAndroid) {
+    // Android Intent launches the native Facebook app directly with automatic web fallback
+    const intentUrl = `intent://page/${FB_PAGE_ID}#Intent;scheme=fb;package=com.facebook.katana;S.browser_fallback_url=${encodeURIComponent(TARGET_SURVEY_URL)};end`;
+    window.location.replace(intentUrl);
+    return;
+  }
+
+  if (isIOS) {
+    // iOS deep link opens the native Facebook app; falls back to Safari/web if app is not installed
+    window.location.href = `fb://profile/${FB_PAGE_ID}`;
+    setTimeout(() => {
+      if (!document.hidden) {
+        window.location.replace(TARGET_SURVEY_URL);
+      }
+    }, 1100);
+    return;
+  }
+
+  window.location.replace(TARGET_SURVEY_URL);
+}
 
 const ASSETS = {
   reveal: 'Logo intro.png',
@@ -797,11 +824,18 @@ window.onload = async function () {
   // Mobile Phone Companion Mode when QR is scanned (?scan=1)
   if (params.get('scan') === '1') {
     document.getElementById('mobileCompanion').classList.add('on');
-    document.getElementById('surveyRedirectBtn').href = TARGET_SURVEY_URL;
+    const btn = document.getElementById('surveyRedirectBtn');
+    btn.href = TARGET_SURVEY_URL;
+    btn.textContent = 'Open in Facebook App →';
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      openFacebookAppOrWeb();
+    });
+
     await sendRemoteScanSignal();
     setTimeout(() => {
-      window.location.replace(TARGET_SURVEY_URL);
-    }, 450);
+      openFacebookAppOrWeb();
+    }, 350);
     return;
   }
 
