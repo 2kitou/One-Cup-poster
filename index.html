@@ -441,7 +441,13 @@
   <div class="mobile-card-box">
     <div style="font-size:12px;font-weight:800;color:#FF6B00;letter-spacing:0.6px;text-transform:uppercase">ONE CUP · VGU CANTEEN</div>
     <h2 style="font-family:'Archivo Black',sans-serif;font-size:24px;margin:6px 0 8px;line-height:1.1">Card Torn on Screen!</h2>
-    <p style="font-size:14px;line-height:1.5;margin:0;color:#3A3630">Opening <b>One Cup Community</b> on Facebook...</p>
+    <p style="font-size:14px;line-height:1.5;margin:0 0 18px;color:#3A3630">Tap below to open <b>One Cup Community</b> directly inside your Facebook app and hit Follow!</p>
+    <a id="openFbAppBtn" href="fb://facewebmodal/f?href=https%3A%2F%2Fwww.facebook.com%2FOneCupCommunity%2F" style="display:block;width:100%;padding:15px;border-radius:14px;background:#1877F2;color:#FFFFFF;border:3px solid #1E1C1A;box-shadow:0 5px 0 #1E1C1A;font-weight:800;font-size:15px;text-decoration:none;margin-bottom:10px">
+      Open One Cup in Facebook App →
+    </a>
+    <a id="openFbWebBtn" href="https://www.facebook.com/OneCupCommunity/" style="display:inline-block;font-size:12.5px;font-weight:700;color:#5C564E;text-decoration:underline">
+      Or open in browser
+    </a>
   </div>
 </div>
 
@@ -450,41 +456,23 @@
    1. CONFIGURATION (Your Exact Files: Logo intro.png, QR.png, funfacts.pdf)
    ========================================================= */
 const FB_PAGE_ID = '61597142667658';
-const TARGET_SURVEY_URL = `https://www.facebook.com/OneCupCommunity/`;
+const TARGET_SURVEY_URL = 'https://www.facebook.com/OneCupCommunity/';
 const FIREBASE_SCAN_ENDPOINT = 'https://one-cup-poster-default-rtdb.asia-southeast1.firebasedatabase.app/scans.json';
 
 function openFacebookAppOrWeb() {
   const ua = navigator.userAgent || '';
 
   if (/Android/i.test(ua)) {
-    // Android Intent automatically opens the Facebook app if installed, or falls back to S.browser_fallback_url
     window.location.replace(
       `intent://page/${FB_PAGE_ID}#Intent;scheme=fb;package=com.facebook.katana;S.browser_fallback_url=${encodeURIComponent(TARGET_SURVEY_URL)};end`
     );
     return;
   }
 
-  if (/iPhone|iPad|iPod/i.test(ua)) {
-    let appOpened = false;
-    const markOpened = () => {
-      if (document.hidden) appOpened = true;
-    };
-    document.addEventListener('visibilitychange', markOpened, { once: true });
-
-    // Attempt native Facebook app launch first
-    window.location.href = `fb://profile/${FB_PAGE_ID}`;
-
-    // If Facebook app is not installed or blocked by in-app scanner, auto-open web page after 1.2s
-    setTimeout(() => {
-      document.removeEventListener('visibilitychange', markOpened);
-      if (!appOpened && !document.hidden) {
-        window.location.replace(TARGET_SURVEY_URL);
-      }
-    }, 1200);
-    return;
+  const appBtn = document.getElementById('openFbAppBtn');
+  if (appBtn) {
+    appBtn.href = `fb://facewebmodal/f?href=${encodeURIComponent(TARGET_SURVEY_URL)}`;
   }
-
-  window.location.replace(TARGET_SURVEY_URL);
 }
 
 const ASSETS = {
