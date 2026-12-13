@@ -850,42 +850,6 @@ async function startRemoteScanListener() {
     } catch (e) {}
   }, 1000);
 }
-  }
-}
-
-function startRemoteScanListener() {
-  if (FIREBASE_SCAN_ENDPOINT.includes('YOUR-PROJECT-ID')) return;
-  const bootTime = Date.now();
-  let pollCount = 0;
-
-  setInterval(async () => {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
-      const res = await fetch(`${FIREBASE_SCAN_ENDPOINT}?orderBy="$key"&limitToLast=10`, {
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-      const data = await res.json();
-      if (!data) return;
-
-      const sortedKeys = Object.keys(data).sort();
-      for (const key of sortedKeys) {
-        const item = data[key];
-        if (!processedScanIds.has(key) && item && item.ts > bootTime - 3000) {
-          processedScanIds.add(key);
-          triggerTearCard();
-        }
-      }
-
-      // Auto-purge Firebase records older than 5 minutes every ~30 seconds
-      pollCount++;
-      if (pollCount % 25 === 0) {
-        cleanupOldFirebaseScans(data, Date.now());
-      }
-    } catch (e) {}
-  }, 1200);
-}
 
 async function keepScreenAwake() {
   try {
