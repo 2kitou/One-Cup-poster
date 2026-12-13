@@ -782,7 +782,7 @@ function resetPoster() {
 }
 
 /* =========================================================
-   6. REAL-TIME PHONE QR SCAN SYNC & KIOSK KEEP-AWAKE
+   6. REAL-TIME PHONE QR SCAN SYNC, CLEANUP & KIOSK KEEP-AWAKE
    ========================================================= */
 const processedScanIds = new Set();
 
@@ -791,35 +791,56 @@ async function sendRemoteScanSignal() {
   if (scanChannel) scanChannel.postMessage({ type: 'QR_SCANNED', ...payload });
   if (FIREBASE_SCAN_ENDPOINT.includes('YOUR-PROJECT-ID')) return;
   try {
+    // keepalive: true guarantees the POST finishes even as the phone redirects to Facebook
     await fetch(FIREBASE_SCAN_ENDPOINT, {
       method: 'POST',
+      keepalive: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
   } catch (e) {}
 }
 
+async function cleanupOldFirebaseScans(data, now) {
+  const baseEndpoint = FIREBASE_SCAN_ENDPOINT.replace(/\.json$/, '');
+  const staleKeys = Object.keys(data).filter(k => data[k] && now - data[k].ts > 5 * 60 * 1000);
+  for (const k of staleKeys.slice(0, 10)) {
+    try {
+      await fetch(`${baseEndpoint}/${encodeURIComponent(k)}.json`, { method: 'DELETE' });
+    } catch (e) {}
+  }
+}
+
 function startRemoteScanListener() {
   if (FIREBASE_SCAN_ENDPOINT.includes('YOUR-PROJECT-ID')) return;
   const bootTime = Date.now();
+  let pollCount = 0;
+
   setInterval(async () => {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 2500);
-      const res = await fetch(`${FIREBASE_SCAN_ENDPOINT}?orderBy="$key"&limitToLast=5`, {
+      const res = await fetch(`${FIREBASE_SCAN_ENDPOINT}?orderBy="$key"&limitToLast=10`, {
         signal: controller.signal
       });
       clearTimeout(timeoutId);
       const data = await res.json();
       if (!data) return;
 
-      Object.keys(data).forEach(key => {
+      const sortedKeys = Object.keys(data).sort();
+      for (const key of sortedKeys) {
         const item = data[key];
         if (!processedScanIds.has(key) && item && item.ts > bootTime - 3000) {
           processedScanIds.add(key);
           triggerTearCard();
         }
-      });
+      }
+
+      // Auto-purge Firebase records older than 5 minutes every ~30 seconds
+      pollCount++;
+      if (pollCount % 25 === 0) {
+        cleanupOldFirebaseScans(data, Date.now());
+      }
     } catch (e) {}
   }, 1200);
 }
